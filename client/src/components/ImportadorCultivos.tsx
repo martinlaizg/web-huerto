@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Upload, FileCode, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Upload, FileCode, CheckCircle2, AlertCircle, Copy } from 'lucide-react';
 
 interface Props {
   onImportSuccess: () => void;
@@ -14,17 +14,45 @@ const SAMPLE_YAML = `cultivo:
     semillero: 8
     crecimiento: 8
     cosecha: 8
-  mantenimiento_recurrentes:
+  tareas_mantenimiento:
     - tarea: "Tutorado y poda"
+      tipo: "recurrente"
       frecuencia_semanas: 2
-    - tarea: "Riego de mantenimiento"
-      frecuencia_semanas: 1`;
+    - tarea: "Aclareo"
+      tipo: "puntual"
+      semana_desde_inicio: 3`;
+
+const SAMPLE_JSON = JSON.stringify({
+  cultivo: {
+    nombre: 'Pimiento de Padrón',
+    familia: 'Solanáceas',
+    modo_inicio: 'semillero',
+    semanas_optimas_siembra: [9, 10, 11, 12],
+    duracion_semanas: { semillero: 8, crecimiento: 8, cosecha: 8 },
+    tareas_mantenimiento: [
+      { tarea: 'Tutorado y poda', tipo: 'recurrente', frecuencia_semanas: 2 },
+      { tarea: 'Aclareo', tipo: 'puntual', semana_desde_inicio: 3 }
+    ]
+  }
+}, null, 2);
 
 export const ImportadorCultivos: React.FC<Props> = ({ onImportSuccess }) => {
   const [templateText, setTemplateText] = useState<string>(SAMPLE_YAML);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [copiado, setCopiado] = useState<'YAML' | 'JSON' | null>(null);
+
+  const copiarEstructura = async (formato: 'YAML' | 'JSON') => {
+    const contenido = formato === 'YAML' ? SAMPLE_YAML : SAMPLE_JSON;
+    try {
+      await navigator.clipboard.writeText(contenido);
+      setCopiado(formato);
+      window.setTimeout(() => setCopiado(null), 1800);
+    } catch {
+      setError('No se pudo copiar automáticamente. Puedes seleccionar la plantilla del editor y copiarla manualmente.');
+    }
+  };
 
   const handleImport = async (textToImport: string) => {
     setLoading(true);
@@ -69,13 +97,23 @@ export const ImportadorCultivos: React.FC<Props> = ({ onImportSuccess }) => {
 
   return (
     <div className="bg-slate-900/90 backdrop-blur-md p-6 rounded-2xl border border-slate-800 shadow-2xl space-y-5">
-      <div className="flex items-center space-x-3 border-b border-slate-800 pb-4">
-        <div className="p-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl">
-          <FileCode className="w-5 h-5 text-emerald-400" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div className="flex items-center space-x-3">
+          <div className="p-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl">
+            <FileCode className="w-5 h-5 text-emerald-400" />
+          </div>
+          <div>
+            <h2 className="text-xl font-black text-white">Importar Catálogo de Cultivo (YAML / JSON)</h2>
+            <p className="text-xs text-slate-400">Carga plantillas estructuradas de variedades agrícolas con sus parámetros y frecuencias</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-xl font-black text-white">Importar Catálogo de Cultivo (YAML / JSON)</h2>
-          <p className="text-xs text-slate-400">Carga plantillas estructuradas de variedades agrícolas con sus parámetros y frecuencias</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => copiarEstructura('YAML')} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition flex items-center gap-1.5">
+            <Copy className="w-3.5 h-3.5" /> {copiado === 'YAML' ? '¡Copiado!' : 'Copiar YAML'}
+          </button>
+          <button type="button" onClick={() => copiarEstructura('JSON')} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition flex items-center gap-1.5">
+            <Copy className="w-3.5 h-3.5" /> {copiado === 'JSON' ? '¡Copiado!' : 'Copiar JSON'}
+          </button>
         </div>
       </div>
 

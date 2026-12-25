@@ -1,3 +1,15 @@
+export type TareaMantenimiento =
+  | {
+    tarea: string;
+    tipo: 'recurrente';
+    frecuencia_semanas: number;
+  }
+  | {
+    tarea: string;
+    tipo: 'puntual';
+    semana_desde_inicio: number;
+  };
+
 export interface Cultivo {
   id: string;
   nombre: string;
@@ -7,7 +19,9 @@ export interface Cultivo {
   duracion_semillero: number;
   duracion_crecimiento: number;
   duracion_cosecha: number;
-  raw_template: string;
+  tareas_mantenimiento: TareaMantenimiento[];
+  /** @deprecated Alias legado. Usar tareas_mantenimiento. */
+  mantenimiento_recurrentes?: TareaMantenimiento[];
 }
 
 export interface Plantacion {

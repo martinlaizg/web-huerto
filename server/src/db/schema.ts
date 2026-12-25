@@ -9,7 +9,9 @@ export const cultivos = sqliteTable('cultivos', {
   duracion_semillero: integer('duracion_semillero').default(0).notNull(),
   duracion_crecimiento: integer('duracion_crecimiento').default(0).notNull(),
   duracion_cosecha: integer('duracion_cosecha').default(0).notNull(),
-  raw_template: text('raw_template').notNull()
+  tareas_mantenimiento: text('tareas_mantenimiento').notNull().default('[]'),
+  /** @deprecated Columna de compatibilidad. Usar tareas_mantenimiento. */
+  mantenimiento_recurrentes: text('mantenimiento_recurrentes').notNull().default('[]')
 });
 
 export const plantaciones = sqliteTable('plantaciones', {
