@@ -1,6 +1,46 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Plantacion, Cultivo } from '../types';
-import { Sprout, Plus, Trash2, Calendar, Edit2 } from 'lucide-react';
+import { Sprout, Plus, Trash2, Calendar, Edit2, ChevronLeft, ChevronRight } from 'lucide-react';
+
+const MONTH_NAMES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function getISOWeek(date: Date): { week: number; year: number } {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return { week, year: d.getUTCFullYear() };
+}
+
+function getMondayOfWeek(week: number, year: number): Date {
+  const simple = new Date(year, 0, 4);
+  const dayOfWeek = simple.getDay() || 7;
+  const monday = new Date(simple);
+  monday.setDate(simple.getDate() - (dayOfWeek - 1));
+  monday.setDate(monday.getDate() + (week - 1) * 7);
+  return monday;
+}
+
+function getCalendarWeeks(month: Date): Date[][] {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const firstDay = first.getDay() || 7;
+  const monday = new Date(first);
+  monday.setDate(first.getDate() - firstDay + 1);
+
+  return Array.from({ length: 6 }, (_, weekIndex) =>
+    Array.from({ length: 7 }, (_, dayIndex) => {
+      const date = new Date(monday);
+      date.setDate(monday.getDate() + (weekIndex * 7) + dayIndex);
+      return date;
+    })
+  );
+}
+
+function formatCalendarDate(date: Date): string {
+  return `${date.getDate()} ${MONTH_NAMES[date.getMonth()].slice(0, 3)}`;
+}
 
 interface Props {
   plantaciones: Plantacion[];
@@ -30,6 +70,10 @@ export const PlantacionesList: React.FC<Props> = ({
   const [anio, setAnio] = useState<number>(anioActual);
   const [semanaInicio, setSemanaInicio] = useState<number>(semanaActual);
   const [estado, setEstado] = useState<string>('activa');
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => {
+    const monday = getMondayOfWeek(semanaActual, anioActual);
+    return new Date(monday.getFullYear(), monday.getMonth(), 1);
+  });
 
   const openNewModal = () => {
     setEditingPlantacion(null);
@@ -39,6 +83,8 @@ export const PlantacionesList: React.FC<Props> = ({
     setAnio(anioActual);
     setSemanaInicio(semanaActual);
     setEstado('activa');
+    const monday = getMondayOfWeek(semanaActual, anioActual);
+    setCalendarMonth(new Date(monday.getFullYear(), monday.getMonth(), 1));
     setShowModal(true);
   };
 
@@ -48,6 +94,8 @@ export const PlantacionesList: React.FC<Props> = ({
     setAnio(p.anio);
     setSemanaInicio(p.semana_inicio);
     setEstado(p.estado);
+    const monday = getMondayOfWeek(p.semana_inicio, p.anio);
+    setCalendarMonth(new Date(monday.getFullYear(), monday.getMonth(), 1));
     setShowModal(true);
   };
 
@@ -65,6 +113,20 @@ export const PlantacionesList: React.FC<Props> = ({
   };
 
   const selectedCultivo = cultivos.find(c => c.id === selectedCultivoId);
+  const calendarWeeks = getCalendarWeeks(calendarMonth);
+  const selectedMonday = getMondayOfWeek(semanaInicio, anio);
+  const selectedSunday = new Date(selectedMonday);
+  selectedSunday.setDate(selectedSunday.getDate() + 6);
+
+  const selectWeek = (monday: Date) => {
+    const iso = getISOWeek(monday);
+    setAnio(iso.year);
+    setSemanaInicio(iso.week);
+  };
+
+  const moveCalendarMonth = (offset: number) => {
+    setCalendarMonth(current => new Date(current.getFullYear(), current.getMonth() + offset, 1));
+  };
 
   return (
     <div className="space-y-5 bg-slate-900/90 backdrop-blur-md p-6 rounded-2xl border border-slate-800 shadow-2xl">
@@ -149,8 +211,8 @@ export const PlantacionesList: React.FC<Props> = ({
       )}
 
       {/* Modal Nueva / Editar Plantación */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-50">
+      {showModal && createPortal(
+        <div className="fixed inset-0 w-screen h-screen bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-[100]" role="dialog" aria-modal="true">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl">
             <h3 className="text-lg font-bold text-white mb-4 flex items-center space-x-2">
               <div className="p-1.5 bg-emerald-500/10 border border-emerald-500/30 rounded-lg">
@@ -189,30 +251,73 @@ export const PlantacionesList: React.FC<Props> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-                      Año
-                    </label>
-                    <input
-                      type="number"
-                      value={anio}
-                      onChange={e => setAnio(parseInt(e.target.value) || anio)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-                      Semana Inicio (1-52)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={52}
-                      value={semanaInicio}
-                      onChange={e => setSemanaInicio(parseInt(e.target.value) || semanaInicio)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-emerald-500"
-                    />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                    Semana de inicio
+                  </label>
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                    <div className="flex items-center justify-between mb-3">
+                      <button
+                        type="button"
+                        onClick={() => moveCalendarMonth(-1)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition"
+                        title="Mes anterior"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <span className="text-sm font-bold text-slate-200 capitalize">
+                        {MONTH_NAMES[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => moveCalendarMonth(1)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition"
+                        title="Mes siguiente"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-[28px_repeat(7,_minmax(0,1fr))] gap-1 mb-1 text-center text-[10px] font-bold text-slate-500">
+                      <span></span>
+                      {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(day => <span key={day}>{day}</span>)}
+                    </div>
+
+                    <div className="space-y-1">
+                      {calendarWeeks.map((weekDates, weekIndex) => {
+                        const iso = getISOWeek(weekDates[0]);
+                        const selected = iso.week === semanaInicio && iso.year === anio;
+                        return (
+                          <button
+                            key={weekIndex}
+                            type="button"
+                            onClick={() => selectWeek(weekDates[0])}
+                            aria-label={`Seleccionar semana ${iso.week} de ${iso.year}`}
+                            aria-pressed={selected}
+                            className={`grid grid-cols-[28px_repeat(7,_minmax(0,1fr))] gap-1 w-full items-center rounded-lg border py-1 transition ${selected ? 'bg-emerald-500/15 border-emerald-500/40' : 'border-transparent hover:bg-slate-800'}`}
+                          >
+                            <span className={`text-[10px] font-bold ${selected ? 'text-emerald-300' : 'text-slate-500'}`}>
+                              S{iso.week}
+                            </span>
+                            {weekDates.map(date => (
+                              <span
+                                key={date.toISOString()}
+                                className={`text-xs text-center ${selected ? 'text-emerald-300' : date.getMonth() === calendarMonth.getMonth() ? 'text-slate-300' : 'text-slate-600'}`}
+                              >
+                                {date.getDate()}
+                              </span>
+                            ))}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t border-slate-800 text-xs text-slate-400 flex items-center justify-between gap-2">
+                      <span>Semana seleccionada</span>
+                      <span className="font-bold text-emerald-400 text-right">
+                        S{semanaInicio} ({anio}) · {formatCalendarDate(selectedMonday)} - {formatCalendarDate(selectedSunday)}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -251,13 +356,14 @@ export const PlantacionesList: React.FC<Props> = ({
               </form>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {/* Modal confirmación eliminar plantación */}
       {confirmDeleteId && (() => {
         const p = plantaciones.find(x => x.id === confirmDeleteId);
-        return (
-          <div className="fixed inset-0 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        return createPortal(
+          <div className="fixed inset-0 w-screen h-screen bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-[100]" role="dialog" aria-modal="true">
             <div className="bg-slate-900 border border-rose-500/30 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
               <div className="flex items-center space-x-3 mb-4">
                 <div className="p-2 bg-rose-500/10 border border-rose-500/30 rounded-xl">
@@ -290,7 +396,8 @@ export const PlantacionesList: React.FC<Props> = ({
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
     </div>

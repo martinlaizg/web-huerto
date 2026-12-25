@@ -1,14 +1,24 @@
 import React, { useState } from 'react';
-import { Cultivo } from '../types';
-import { BookOpen, Trash2, Calendar, Clock, Edit2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Cultivo, TareaMantenimiento } from '../types';
+import { BookOpen, Trash2, Calendar, Clock, Edit2, Plus, X } from 'lucide-react';
 
 interface Props {
   cultivos: Cultivo[];
+  onCrearCultivo: (data: Omit<Cultivo, 'id'>) => void;
   onEditarCultivo: (id: string, data: Partial<Cultivo>) => void;
   onEliminarCultivo: (id: string) => void;
 }
 
-export const CultivosList: React.FC<Props> = ({ cultivos, onEditarCultivo, onEliminarCultivo }) => {
+type MantenimientoFormItem = {
+  tarea: string;
+  tipo: 'recurrente' | 'puntual';
+  frecuencia_semanas: number;
+  semana_desde_inicio: number;
+};
+
+export const CultivosList: React.FC<Props> = ({ cultivos, onCrearCultivo, onEditarCultivo, onEliminarCultivo }) => {
+  const [showModal, setShowModal] = useState(false);
   const [editingCultivo, setEditingCultivo] = useState<Cultivo | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -20,6 +30,24 @@ export const CultivosList: React.FC<Props> = ({ cultivos, onEditarCultivo, onEli
   const [duracionSemillero, setDuracionSemillero] = useState<number>(0);
   const [duracionCrecimiento, setDuracionCrecimiento] = useState<number>(0);
   const [duracionCosecha, setDuracionCosecha] = useState<number>(0);
+  const [mantenimientos, setMantenimientos] = useState<MantenimientoFormItem[]>([]);
+
+  const resetForm = () => {
+    setNombre('');
+    setFamilia('');
+    setModoInicio('semillero');
+    setSemanasOptimas('');
+    setDuracionSemillero(0);
+    setDuracionCrecimiento(0);
+    setDuracionCosecha(0);
+    setMantenimientos([]);
+  };
+
+  const openNewModal = () => {
+    setEditingCultivo(null);
+    resetForm();
+    setShowModal(true);
+  };
 
   const openEditModal = (c: Cultivo) => {
     setEditingCultivo(c);
@@ -30,39 +58,67 @@ export const CultivosList: React.FC<Props> = ({ cultivos, onEditarCultivo, onEli
     setDuracionSemillero(c.duracion_semillero);
     setDuracionCrecimiento(c.duracion_crecimiento);
     setDuracionCosecha(c.duracion_cosecha);
+    const tareas = c.tareas_mantenimiento ?? c.mantenimiento_recurrentes ?? [];
+    setMantenimientos(tareas.map(item => ({
+      tarea: item.tarea,
+      tipo: item.tipo,
+      frecuencia_semanas: item.tipo === 'recurrente' ? item.frecuencia_semanas : 1,
+      semana_desde_inicio: item.tipo === 'puntual' ? item.semana_desde_inicio : 1
+    })));
+    setShowModal(true);
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingCultivo) {
-      const parsedSemanas = semanasOptimas
-        .split(',')
-        .map(s => parseInt(s.trim()))
-        .filter(n => !isNaN(n) && n >= 1 && n <= 52);
+    const parsedSemanas = semanasOptimas
+      .split(',')
+      .map(s => parseInt(s.trim()))
+      .filter(n => !isNaN(n) && n >= 1 && n <= 52);
+    const parsedMantenimientos: TareaMantenimiento[] = mantenimientos
+      .filter(item => item.tarea.trim())
+      .map(item => item.tipo === 'puntual'
+        ? { tarea: item.tarea.trim(), tipo: 'puntual', semana_desde_inicio: item.semana_desde_inicio }
+        : { tarea: item.tarea.trim(), tipo: 'recurrente', frecuencia_semanas: item.frecuencia_semanas });
 
-      onEditarCultivo(editingCultivo.id, {
-        nombre,
-        familia,
-        modo_inicio: modoInicio,
-        semanas_optimas_siembra: parsedSemanas,
-        duracion_semillero: duracionSemillero,
-        duracion_crecimiento: duracionCrecimiento,
-        duracion_cosecha: duracionCosecha
-      });
-      setEditingCultivo(null);
+    const data = {
+      nombre,
+      familia,
+      modo_inicio: modoInicio,
+      semanas_optimas_siembra: parsedSemanas,
+      duracion_semillero: duracionSemillero,
+      duracion_crecimiento: duracionCrecimiento,
+      duracion_cosecha: duracionCosecha,
+      tareas_mantenimiento: parsedMantenimientos
+    };
+
+    if (editingCultivo) {
+      onEditarCultivo(editingCultivo.id, data);
+    } else {
+      onCrearCultivo(data);
     }
+    setShowModal(false);
+    setEditingCultivo(null);
   };
 
   return (
     <div className="space-y-5 bg-slate-900/90 backdrop-blur-md p-6 rounded-2xl border border-slate-800 shadow-2xl">
-      <div className="flex items-center space-x-3 border-b border-slate-800 pb-4">
-        <div className="p-2 bg-purple-500/10 border border-purple-500/30 rounded-xl">
-          <BookOpen className="w-5 h-5 text-purple-400" />
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+        <div className="flex items-center space-x-3">
+          <div className="p-2 bg-purple-500/10 border border-purple-500/30 rounded-xl">
+            <BookOpen className="w-5 h-5 text-purple-400" />
+          </div>
+          <div>
+            <h2 className="text-xl font-black text-white">Catálogo de Cultivos Disponibles</h2>
+            <p className="text-xs text-slate-400">Variedades registradas y sus parámetros agronómicos</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-xl font-black text-white">Catálogo de Cultivos Disponibles</h2>
-          <p className="text-xs text-slate-400">Variedades registradas y sus parámetros agronómicos</p>
-        </div>
+        <button
+          type="button"
+          onClick={openNewModal}
+          className="w-full sm:w-auto px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-bold transition shadow-md"
+        >
+          Nuevo cultivo
+        </button>
       </div>
 
       {cultivos.length === 0 ? (
@@ -141,15 +197,15 @@ export const CultivosList: React.FC<Props> = ({ cultivos, onEditarCultivo, onEli
         </div>
       )}
 
-      {/* Modal Editar Cultivo */}
-      {editingCultivo && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-50">
+      {/* Modal Crear / Editar Cultivo */}
+      {showModal && createPortal(
+        <div className="fixed inset-0 w-screen h-screen bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-[100]" role="dialog" aria-modal="true" aria-label={editingCultivo ? 'Editar variedad agrícola' : 'Crear variedad agrícola'}>
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl">
             <h3 className="text-lg font-bold text-white mb-4 flex items-center space-x-2">
               <div className="p-1.5 bg-purple-500/10 border border-purple-500/30 rounded-lg">
                 <BookOpen className="w-5 h-5 text-purple-400" />
               </div>
-              <span>Editar Variedad Agrícola</span>
+              <span>{editingCultivo ? 'Editar Variedad Agrícola' : 'Crear Variedad Agrícola'}</span>
             </h3>
 
             <form onSubmit={handleFormSubmit} className="space-y-4">
@@ -249,10 +305,82 @@ export const CultivosList: React.FC<Props> = ({ cultivos, onEditarCultivo, onEli
                 </div>
               </div>
 
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    Tareas de mantenimiento
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setMantenimientos(items => [...items, {
+                      tarea: '',
+                      tipo: 'recurrente',
+                      frecuencia_semanas: 1,
+                      semana_desde_inicio: 1
+                    }])}
+                    className="flex items-center gap-1 text-xs font-bold text-purple-400 hover:text-purple-300 transition"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Añadir tarea
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {mantenimientos.map((item, index) => (
+                    <div key={index} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={item.tarea}
+                        onChange={e => setMantenimientos(items => items.map((current, itemIndex) => itemIndex === index ? { ...current, tarea: e.target.value } : current))}
+                        placeholder="Ej. Tutorado y poda"
+                        className="min-w-0 flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white text-sm focus:outline-none focus:border-purple-500"
+                      />
+                      <select
+                        value={item.tipo}
+                        onChange={e => setMantenimientos(items => items.map((current, itemIndex) => itemIndex === index
+                          ? { ...current, tipo: e.target.value as MantenimientoFormItem['tipo'] }
+                          : current))}
+                        className="w-28 bg-slate-950 border border-slate-800 rounded-xl px-2 py-2 text-white text-xs focus:outline-none focus:border-purple-500"
+                        aria-label="Tipo de mantenimiento"
+                      >
+                        <option value="recurrente">Cada X sem</option>
+                        <option value="puntual">Semana exacta</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={1}
+                        value={item.tipo === 'puntual' ? item.semana_desde_inicio : item.frecuencia_semanas}
+                        onChange={e => setMantenimientos(items => items.map((current, itemIndex) => itemIndex === index
+                          ? item.tipo === 'puntual'
+                            ? { ...current, semana_desde_inicio: Math.max(1, Number(e.target.value) || 1) }
+                            : { ...current, frecuencia_semanas: Math.max(1, Number(e.target.value) || 1) }
+                          : current))}
+                        className="w-20 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500"
+                        aria-label={item.tipo === 'puntual' ? 'Semana desde el inicio' : 'Frecuencia en semanas'}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setMantenimientos(items => items.filter((_, itemIndex) => itemIndex !== index))}
+                        className="p-2 text-slate-500 hover:text-rose-400 transition"
+                        title="Eliminar mantenimiento"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                  {mantenimientos.length === 0 && (
+                    <p className="text-xs text-slate-500 italic">No hay tareas de mantenimiento.</p>
+                  )}
+                </div>
+              </div>
+
               <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setEditingCultivo(null)}
+                  onClick={() => {
+                    setShowModal(false);
+                    setEditingCultivo(null);
+                  }}
                   className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition"
                 >
                   Cancelar
@@ -261,18 +389,19 @@ export const CultivosList: React.FC<Props> = ({ cultivos, onEditarCultivo, onEli
                   type="submit"
                   className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold transition shadow-md"
                 >
-                  Guardar Variedad
+                  {editingCultivo ? 'Guardar Variedad' : 'Crear Variedad'}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {/* Modal confirmación eliminar cultivo */}
       {confirmDeleteId && (() => {
         const c = cultivos.find(x => x.id === confirmDeleteId);
-        return (
-          <div className="fixed inset-0 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        return createPortal(
+          <div className="fixed inset-0 w-screen h-screen bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-[100]" role="dialog" aria-modal="true">
             <div className="bg-slate-900 border border-rose-500/30 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
               <div className="flex items-center space-x-3 mb-4">
                 <div className="p-2 bg-rose-500/10 border border-rose-500/30 rounded-xl">
@@ -306,7 +435,8 @@ export const CultivosList: React.FC<Props> = ({ cultivos, onEditarCultivo, onEli
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
     </div>

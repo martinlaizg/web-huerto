@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import cultivosRouter from './routes/cultivos';
 import plantacionesRouter from './routes/plantaciones';
 import tareasRouter from './routes/tareas';
+import copiasSeguridadRouter from './routes/copiasSeguridad';
 import { db } from './db';
 import { cultivos } from './db/schema';
 import { parseCultivoTemplate } from './services/yamlParser';
@@ -20,6 +21,7 @@ app.use(express.json());
 app.use('/api/cultivos', cultivosRouter);
 app.use('/api/plantaciones', plantacionesRouter);
 app.use('/api/tareas', tareasRouter);
+app.use('/api/copias-seguridad', copiasSeguridadRouter);
 
 // Serve static frontend files in production
 const publicDir = path.join(__dirname, '../public');
@@ -45,10 +47,12 @@ try {
     semillero: 6
     crecimiento: 8
     cosecha: 6
-  mantenimiento_recurrentes:
+  tareas_mantenimiento:
     - tarea: "Pinzado de chupones"
+      tipo: "recurrente"
       frecuencia_semanas: 1
     - tarea: "Abonado de cobertura"
+      tipo: "recurrente"
       frecuencia_semanas: 2`;
 
     const parsed = parseCultivoTemplate(defaultYaml);
@@ -61,7 +65,8 @@ try {
       duracion_semillero: parsed.duracion_semillero,
       duracion_crecimiento: parsed.duracion_crecimiento,
       duracion_cosecha: parsed.duracion_cosecha,
-      raw_template: parsed.raw_template
+      tareas_mantenimiento: JSON.stringify(parsed.tareas_mantenimiento),
+      mantenimiento_recurrentes: JSON.stringify(parsed.tareas_mantenimiento)
     }).run();
     console.log('Sembrado cultivo por defecto: Tomate Raf');
   }

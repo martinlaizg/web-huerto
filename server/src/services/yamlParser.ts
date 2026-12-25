@@ -1,10 +1,6 @@
 import yaml from 'js-yaml';
 import { randomUUID } from 'node:crypto';
-
-export interface MantenimientoRecurrente {
-  tarea: string;
-  frecuencia_semanas: number;
-}
+import { normalizeTareasMantenimiento, TareaMantenimiento } from './mantenimiento';
 
 export interface CultivoParsed {
   id: string;
@@ -15,8 +11,9 @@ export interface CultivoParsed {
   duracion_semillero: number;
   duracion_crecimiento: number;
   duracion_cosecha: number;
-  mantenimiento_recurrentes?: MantenimientoRecurrente[];
-  raw_template: string;
+  tareas_mantenimiento: TareaMantenimiento[];
+  /** @deprecated Alias legado. Usar tareas_mantenimiento. */
+  mantenimiento_recurrentes: TareaMantenimiento[];
 }
 
 export function parseCultivoTemplate(rawContent: string): CultivoParsed {
@@ -51,17 +48,9 @@ export function parseCultivoTemplate(rawContent: string): CultivoParsed {
   const duracion_crecimiento = Number(duracion.crecimiento || 0);
   const duracion_cosecha = Number(duracion.cosecha || 0);
 
-  const mantenimiento_recurrentes: MantenimientoRecurrente[] = [];
-  if (Array.isArray(data.mantenimiento_recurrentes)) {
-    for (const item of data.mantenimiento_recurrentes) {
-      if (item && item.tarea && typeof item.frecuencia_semanas === 'number') {
-        mantenimiento_recurrentes.push({
-          tarea: String(item.tarea),
-          frecuencia_semanas: Number(item.frecuencia_semanas)
-        });
-      }
-    }
-  }
+  const tareas_mantenimiento = normalizeTareasMantenimiento(
+    data.tareas_mantenimiento ?? data.mantenimiento_recurrentes
+  );
 
   return {
     id: randomUUID(),
@@ -72,7 +61,7 @@ export function parseCultivoTemplate(rawContent: string): CultivoParsed {
     duracion_semillero,
     duracion_crecimiento,
     duracion_cosecha,
-    mantenimiento_recurrentes,
-    raw_template: rawContent
+    tareas_mantenimiento,
+    mantenimiento_recurrentes: tareas_mantenimiento
   };
 }

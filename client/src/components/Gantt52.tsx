@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Plantacion, HitoTarea } from '../types';
 import { getMondayOfWeek, formatShortDate } from '../App';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -11,6 +12,11 @@ interface Props {
 }
 
 export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, semanaActual }) => {
+  const [tooltip, setTooltip] = useState<{
+    x: number; y: number; week: number; year: number; monDate: Date; hitos: HitoTarea[];
+  } | null>(null);
+  // No mostramos riegos heredados: el riego se decide según las condiciones reales del huerto.
+  const tareasPlanificadas = tareas.filter(t => !/^riego\b/i.test(t.descripcion.trim()));
   // Filtrar plantaciones activas (o todas si no tienen estado marcado explícitamente como cancelada)
   const plantacionesActivas = plantaciones.filter(p => p.estado !== 'cancelada');
 
@@ -101,8 +107,8 @@ export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, sem
         <div className="overflow-x-auto pb-4 custom-scrollbar">
           <div className="min-w-[1240px]">
             {/* Header Meses */}
-            <div className="grid grid-cols-[220px_repeat(52,_minmax(0,1fr))] text-center border-b border-slate-800/80 pb-1 mb-1">
-              <div className="text-left font-bold text-xs text-slate-500 uppercase tracking-wider pl-3">
+            <div className="grid grid-cols-[120px_repeat(52,_minmax(0,1fr))] text-center border-b border-slate-800/80 pb-1 mb-1">
+              <div className="sticky left-0 z-30 bg-slate-950 text-left font-bold text-xs text-slate-500 uppercase tracking-wider pl-2 pr-1">
                 Mes / Año
               </div>
               {mesesAgrupados.map((m, idx) => (
@@ -117,8 +123,8 @@ export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, sem
             </div>
 
             {/* Header de Semanas */}
-            <div className="grid grid-cols-[220px_repeat(52,_minmax(0,1fr))] text-center border-b border-slate-800 pb-2">
-              <div className="text-left font-bold text-xs text-slate-400 uppercase tracking-wider pl-3">
+            <div className="grid grid-cols-[120px_repeat(52,_minmax(0,1fr))] text-center border-b border-slate-800 pb-2">
+              <div className="sticky left-0 z-30 bg-slate-950 text-left font-bold text-xs text-slate-400 uppercase tracking-wider pl-2 pr-1">
                 Plantación
               </div>
               {semanas52.map(item => {
@@ -129,8 +135,8 @@ export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, sem
                   <div
                     key={`${item.year}-${item.week}`}
                     className={`text-[10px] font-bold py-0.5 rounded transition ${isCurrent
-                        ? 'bg-sky-500 text-slate-950 font-black shadow-md'
-                        : 'text-slate-400 hover:text-white'
+                      ? 'bg-sky-500 text-slate-950 font-black shadow-md'
+                      : 'text-slate-400 hover:text-white'
                       }`}
                     title={`Semana ${item.week} (${item.year}) - Inicia Lunes ${formatShortDate(monDate)}`}
                   >
@@ -146,10 +152,10 @@ export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, sem
                 return (
                   <div
                     key={p.id}
-                    className="grid grid-cols-[220px_repeat(52,_minmax(0,1fr))] items-center py-2.5 hover:bg-slate-800/40 transition rounded-xl"
+                    className="grid grid-cols-[120px_repeat(52,_minmax(0,1fr))] items-center py-2.5 rounded-xl"
                   >
                     {/* Info de la Plantación */}
-                    <div className="pl-3 pr-4 truncate">
+                    <div className="sticky left-0 z-20 bg-slate-950 pl-2 pr-2 truncate">
                       <div className="text-sm font-bold text-slate-200 truncate flex items-center space-x-1.5" title={p.cultivo_nombre}>
                         <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
                         <span className="truncate">{p.cultivo_nombre}</span>
@@ -161,7 +167,7 @@ export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, sem
 
                     {/* 52 celdas de semanas continuas */}
                     {semanas52.map(item => {
-                      const hitosEnSemana = tareas.filter(
+                      const hitosEnSemana = tareasPlanificadas.filter(
                         t => t.plantacion_id === p.id && t.semana_objetivo === item.week && t.anio_objetivo === item.year
                       );
                       const monDate = getMondayOfWeek(item.week, item.year);
@@ -171,7 +177,7 @@ export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, sem
                       const hasMantenimiento = hitosEnSemana.some(h => h.tipo_accion === 'mantenimiento');
                       const hasCosecha = hitosEnSemana.some(h => h.tipo_accion === 'cosecha');
 
-                      let bgClass = 'bg-slate-950/40 hover:bg-slate-800/60';
+                      let bgClass = 'bg-slate-950/40';
                       let dotColor = '';
 
                       if (hasSiembra) {
@@ -192,23 +198,14 @@ export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, sem
                         <div
                           key={`${item.year}-${item.week}`}
                           className={`h-7 mx-[1px] rounded-lg flex items-center justify-center transition relative group ${bgClass}`}
+                          onMouseEnter={event => {
+                            if (hitosEnSemana.length === 0) return;
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            setTooltip({ x: rect.left + rect.width / 2, y: rect.top, week: item.week, year: item.year, monDate, hitos: hitosEnSemana });
+                          }}
+                          onMouseLeave={() => setTooltip(null)}
                         >
                           {dotColor && <span className={`w-2 h-2 rounded-full ${dotColor}`}></span>}
-
-                          {hitosEnSemana.length > 0 && (
-                            <div className="hidden group-hover:block absolute bottom-full left-1/2 -translate-x-1/2 mb-2 p-3 bg-slate-950 text-slate-100 text-xs rounded-xl border border-slate-700 shadow-2xl whitespace-nowrap z-50 pointer-events-none">
-                              <div className="font-bold text-sky-400 pb-1 border-b border-slate-800 mb-1 flex items-center justify-between gap-3">
-                                <span>Semana {item.week} ({item.year})</span>
-                                <span className="text-[10px] font-semibold text-emerald-400">Lun {formatShortDate(monDate)}</span>
-                              </div>
-                              {hitosEnSemana.map(h => (
-                                <div key={h.id} className="text-[11px] flex items-center space-x-1.5 py-0.5">
-                                  <span className="text-slate-400">•</span>
-                                  <span className="font-medium text-slate-200">{h.descripcion}</span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
                         </div>
                       );
                     })}
@@ -239,6 +236,24 @@ export const Gantt52: React.FC<Props> = ({ plantaciones, tareas, anioActual, sem
           <span className="text-slate-300">Cosecha</span>
         </div>
       </div>
+      {tooltip && createPortal(
+        <div
+          className="fixed -translate-x-1/2 -translate-y-full mb-2 p-3 bg-slate-950 text-slate-100 text-xs rounded-xl border border-slate-700 shadow-2xl whitespace-nowrap z-[100] pointer-events-none"
+          style={{ left: Math.max(150, Math.min(tooltip.x, window.innerWidth - 150)), top: tooltip.y }}
+        >
+          <div className="font-bold text-sky-400 pb-1 border-b border-slate-800 mb-1 flex items-center justify-between gap-3">
+            <span>Semana {tooltip.week} ({tooltip.year})</span>
+            <span className="text-[10px] font-semibold text-emerald-400">Lun {formatShortDate(tooltip.monDate)}</span>
+          </div>
+          {tooltip.hitos.map(h => (
+            <div key={h.id} className="text-[11px] flex items-center space-x-1.5 py-0.5">
+              <span className="text-slate-400">•</span>
+              <span className="font-medium text-slate-200">{h.descripcion}</span>
+            </div>
+          ))}
+        </div>,
+        document.body
+      )}
     </div>
   );
 };

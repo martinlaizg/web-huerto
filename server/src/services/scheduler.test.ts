@@ -13,7 +13,7 @@ describe('yamlParser', () => {
     crecimiento: 6
     cosecha: 3
   mantenimiento_recurrentes:
-    - tarea: "Riego frecuente"
+    - tarea: "Aclareo"
       frecuencia_semanas: 1`;
 
     const result = parseCultivoTemplate(yamlStr);
@@ -23,6 +23,21 @@ describe('yamlParser', () => {
     expect(result.duracion_crecimiento).toBe(6);
     expect(result.duracion_cosecha).toBe(3);
     expect(result.mantenimiento_recurrentes).toHaveLength(1);
+  });
+
+  it('debe parsear tareas puntuales con semana desde el inicio', () => {
+    const yamlStr = `cultivo:
+  nombre: "Lechuga"
+  familia: "Compositae"
+  tareas_mantenimiento:
+    - tarea: "Aclareo"
+      tipo: "puntual"
+      semana_desde_inicio: 3`;
+
+    const result = parseCultivoTemplate(yamlStr);
+    expect(result.tareas_mantenimiento).toEqual([
+      { tarea: 'Aclareo', tipo: 'puntual', semana_desde_inicio: 3 }
+    ]);
   });
 });
 
@@ -42,7 +57,7 @@ describe('scheduler engine', () => {
       duracion_semillero: 6,
       duracion_crecimiento: 8,
       duracion_cosecha: 6,
-      raw_template: ''
+      mantenimiento_recurrentes: '[]'
     };
 
     const hitos = generateHitosForPlantacion('p1', cultivo, 2026, 10);
@@ -56,6 +71,27 @@ describe('scheduler engine', () => {
 
     const trasplante = hitos.find(h => h.tipo_accion === 'trasplante');
     expect(trasplante?.semana_objetivo).toBe(16); // 10 + 6
+  });
+
+  it('debe generar una tarea puntual en la semana indicada desde el inicio', () => {
+    const cultivo = {
+      id: 'c1',
+      nombre: 'Lechuga',
+      familia: 'Compositae',
+      modo_inicio: 'directa',
+      semanas_optimas_siembra: '[]',
+      duracion_semillero: 0,
+      duracion_crecimiento: 4,
+      duracion_cosecha: 2,
+      mantenimiento_recurrentes: JSON.stringify([
+        { tarea: 'Aclareo', tipo: 'puntual', semana_desde_inicio: 3 }
+      ])
+    };
+
+    const hitos = generateHitosForPlantacion('p1', cultivo, 2026, 52);
+    const puntual = hitos.find(h => h.descripcion === 'Aclareo: Lechuga');
+    expect(puntual?.anio_objetivo).toBe(2027);
+    expect(puntual?.semana_objetivo).toBe(2);
   });
 
   it('debe realizar el recálculo dinámico en cascada al mover un hito', () => {

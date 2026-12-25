@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import yaml from 'js-yaml';
+import { normalizeTareasMantenimiento, TareaMantenimiento } from './mantenimiento';
 
 export interface CultivoRecord {
   id: string;
@@ -10,7 +10,8 @@ export interface CultivoRecord {
   duracion_semillero: number;
   duracion_crecimiento: number;
   duracion_cosecha: number;
-  raw_template: string;
+  tareas_mantenimiento?: string; // JSON
+  mantenimiento_recurrentes: string; // JSON legado
 }
 
 export interface HitoTareaRecord {
@@ -42,15 +43,13 @@ export function generateHitosForPlantacion(
 ): HitoTareaRecord[] {
   const hitos: HitoTareaRecord[] = [];
 
-  let rawTemplate: any = {};
+  let mantenimientos: TareaMantenimiento[] = [];
   try {
-    rawTemplate = yaml.load(cultivo.raw_template) || {};
-  } catch (e) {
-    // Ignore error if plain string
+    const parsed = JSON.parse(cultivo.tareas_mantenimiento || cultivo.mantenimiento_recurrentes || '[]');
+    mantenimientos = normalizeTareasMantenimiento(parsed);
+  } catch {
+    mantenimientos = [];
   }
-  const cultivoData = rawTemplate.cultivo || rawTemplate;
-  const mantenimientos: Array<{ tarea: string; frecuencia_semanas: number }> =
-    cultivoData.mantenimiento_recurrentes || [];
 
   const isSemillero = cultivo.modo_inicio === 'semillero';
 
@@ -86,7 +85,7 @@ export function generateHitosForPlantacion(
   // 2. Cosecha
   const offsetInicioCosecha = offsetTrasplante + cultivo.duracion_crecimiento;
   const posInicioCosecha = addWeeks(anioInicio, semanaInicio, offsetInicioCosecha);
-  
+
   hitos.push({
     id: randomUUID(),
     plantacion_id: plantacionId,
@@ -114,7 +113,21 @@ export function generateHitosForPlantacion(
   // 3. Mantenimiento recurrente (desde trasplante/siembra directa hasta fin de cosecha)
   const offsetFinTotal = offsetInicioCosecha + Math.max(1, cultivo.duracion_cosecha);
   for (const item of mantenimientos) {
-    if (item.frecuencia_semanas > 0) {
+    // El riego se gestiona según condiciones reales, no como hito automático del calendario.
+    if (/^riego\b/i.test(String(item.tarea).trim())) continue;
+
+    if (item.tipo === 'puntual') {
+      const posMaint = addWeeks(anioInicio, semanaInicio, item.semana_desde_inicio - 1);
+      hitos.push({
+        id: randomUUID(),
+        plantacion_id: plantacionId,
+        semana_objetivo: posMaint.semana,
+        anio_objetivo: posMaint.anio,
+        tipo_accion: 'mantenimiento',
+        descripcion: `${item.tarea}: ${cultivo.nombre}`,
+        completado: false
+      });
+    } else {
       for (let w = offsetTrasplante + item.frecuencia_semanas; w <= offsetFinTotal; w += item.frecuencia_semanas) {
         const posMaint = addWeeks(anioInicio, semanaInicio, w);
         hitos.push({
